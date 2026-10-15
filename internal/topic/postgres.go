@@ -100,7 +100,9 @@ func (r *PostgresRepository) List(ctx context.Context, filter ListFilter) ([]Top
 			FROM reactions WHERE target_type='topic' GROUP BY target_id
 		) rc ON rc.target_id=t.id
 		WHERE ($1='' OR t.status=$1) AND ($2='' OR tt.language=$2)
-		ORDER BY sort_likes DESC,t.created_at DESC LIMIT $4 OFFSET $5`, filter.Status, filter.Language, filter.Sort, limit, max(filter.Offset, 0))
+		AND ($7::uuid IS NULL OR t.created_by=$7) AND ($6='' OR EXISTS (SELECT 1 FROM topic_translations s WHERE s.topic_id=t.id
+			AND (s.title ILIKE '%'||$6||'%' OR s.description ILIKE '%'||$6||'%')))
+		ORDER BY sort_likes DESC,t.created_at DESC LIMIT $4 OFFSET $5`, filter.Status, filter.Language, filter.Sort, limit, max(filter.Offset, 0), escapeLike(filter.Query), nullableID(filter.AuthorID))
 	if err != nil {
 		return nil, err
 	}
@@ -156,4 +158,15 @@ func max(value, minimum int) int {
 
 func isUniqueViolation(err error) bool {
 	return err != nil && (strings.Contains(err.Error(), "duplicate key") || strings.Contains(err.Error(), "unique constraint"))
+}
+
+func escapeLike(value string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
+}
+
+func nullableID(id uuid.UUID) any {
+	if id == uuid.Nil {
+		return nil
+	}
+	return id.String()
 }

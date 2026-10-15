@@ -12,6 +12,7 @@ type Status string
 
 const (
 	StatusDraft     Status = "draft"
+	StatusReview    Status = "review"
 	StatusPublished Status = "published"
 	StatusArchived  Status = "archived"
 )
@@ -66,6 +67,8 @@ type ListFilter struct {
 	Language string
 	Status   Status
 	Sort     string
+	Query    string
+	AuthorID uuid.UUID
 	Limit    int
 	Offset   int
 }

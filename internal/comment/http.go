@@ -24,12 +24,13 @@ type commentResponse struct {
 	AuthorID  uuid.UUID `json:"author_id"`
 	Language  string    `json:"language"`
 	Body      string    `json:"body"`
+	BodyEN    string    `json:"body_en"`
 	CreatedAt string    `json:"created_at"`
 }
 
 func response(value Comment) commentResponse {
 	return commentResponse{ID: value.ID, TopicID: value.TopicID, AuthorID: value.AuthorID,
-		Language: value.Language, Body: value.Body,
+		Language: value.Language, Body: value.Body, BodyEN: value.BodyEN,
 		CreatedAt: value.CreatedAt.Format("2006-01-02T15:04:05.000Z07:00")}
 }
 

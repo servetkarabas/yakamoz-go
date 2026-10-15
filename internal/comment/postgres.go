@@ -21,16 +21,16 @@ func NewPostgresRepository(pool *postgres.Pool) *PostgresRepository {
 
 func (r *PostgresRepository) Create(ctx context.Context, value Comment) error {
 	_, err := r.pool.ExecContext(ctx, `INSERT INTO comments
-		(id, topic_id, author_id, language, body, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6)`, value.ID, value.TopicID, value.AuthorID, value.Language, value.Body, value.CreatedAt)
+		(id, topic_id, author_id, language, body, body_en, created_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)`, value.ID, value.TopicID, value.AuthorID, value.Language, value.Body, value.BodyEN, value.CreatedAt)
 	return err
 }
 
 func (r *PostgresRepository) GetByID(ctx context.Context, id uuid.UUID) (Comment, error) {
 	var value Comment
-	err := r.pool.QueryRowContext(ctx, `SELECT id,topic_id,author_id,language,body,created_at
+	err := r.pool.QueryRowContext(ctx, `SELECT id,topic_id,author_id,language,body,body_en,created_at
 		FROM comments WHERE id=$1`, id).Scan(&value.ID, &value.TopicID, &value.AuthorID,
-		&value.Language, &value.Body, &value.CreatedAt)
+		&value.Language, &value.Body, &value.BodyEN, &value.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Comment{}, ErrNotFound
 	}
@@ -46,7 +46,7 @@ func (r *PostgresRepository) ListByTopic(ctx context.Context, filter ListFilter)
 	if offset < 0 {
 		offset = 0
 	}
-	rows, err := r.pool.QueryContext(ctx, `SELECT id,topic_id,author_id,language,body,created_at
+	rows, err := r.pool.QueryContext(ctx, `SELECT id,topic_id,author_id,language,body,body_en,created_at
 		FROM comments WHERE topic_id=$1 ORDER BY created_at ASC LIMIT $2 OFFSET $3`,
 		filter.TopicID, limit, offset)
 	if err != nil {
@@ -57,7 +57,7 @@ func (r *PostgresRepository) ListByTopic(ctx context.Context, filter ListFilter)
 	for rows.Next() {
 		var value Comment
 		if err := rows.Scan(&value.ID, &value.TopicID, &value.AuthorID, &value.Language,
-			&value.Body, &value.CreatedAt); err != nil {
+			&value.Body, &value.BodyEN, &value.CreatedAt); err != nil {
 			return nil, err
 		}
 		values = append(values, value)

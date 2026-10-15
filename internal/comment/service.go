@@ -6,12 +6,21 @@ import (
 	"strings"
 	"time"
 
+	"github.com/karabas/yakamoz/internal/platform/ai"
+	"github.com/karabas/yakamoz/internal/platform/i18n"
 	"github.com/karabas/yakamoz/internal/uuid"
 )
 
 type Service struct {
-	repo Repository
-	now  func() time.Time
+	repo       Repository
+	translator ai.Translator
+	aiTimeout  time.Duration
+	now        func() time.Time
+}
+
+func (s *Service) WithTranslator(translator ai.Translator, timeout time.Duration) *Service {
+	s.translator, s.aiTimeout = translator, timeout
+	return s
 }
 
 func NewService(repo Repository) *Service {
@@ -29,6 +38,17 @@ func (s *Service) Create(ctx context.Context, topicID, authorID uuid.UUID, langu
 	}
 	if err := value.Validate(); err != nil {
 		return Comment{}, err
+	}
+	if s.translator != nil && i18n.Normalize(value.Language) != "en" {
+		translationContext, cancel := context.WithTimeout(ctx, s.aiTimeout)
+		result, err := s.translator.Translate(translationContext, ai.TranslateRequest{
+			Text: value.Body, SourceLanguage: value.Language, TargetLanguage: "en",
+		})
+		cancel()
+		if err != nil {
+			return Comment{}, err
+		}
+		value.BodyEN = result.Text
 	}
 	if err := s.repo.Create(ctx, value); err != nil {
 		return Comment{}, err

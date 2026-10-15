@@ -28,6 +28,10 @@ func NewService(repo Repository, translator ai.Translator, defaultLanguage strin
 }
 
 func (s *Service) Create(ctx context.Context, title, description, language string, authorID uuid.UUID) (Topic, error) {
+	return s.CreateWithEnglish(ctx, title, description, language, authorID, "", "")
+}
+
+func (s *Service) CreateWithEnglish(ctx context.Context, title, description, language string, authorID uuid.UUID, englishTitle, englishDescription string) (Topic, error) {
 	language = i18n.Normalize(language)
 	title = strings.TrimSpace(title)
 	slug := Slug(title)
@@ -38,11 +42,15 @@ func (s *Service) Create(ctx context.Context, title, description, language strin
 	translation := Translation{Language: language, Title: title, Description: description, Source: SourceHuman, TranslatedAt: now}
 	translations := map[string]Translation{language: translation}
 	if language != "en" {
-		english, err := s.translateFields(ctx, translation, "en")
-		if err != nil {
-			return Topic{}, err
+		if englishTitle = strings.TrimSpace(englishTitle); englishTitle != "" {
+			translations["en"] = Translation{Language: "en", Title: englishTitle, Description: englishDescription, Source: SourceAI, TranslatedAt: now}
+		} else {
+			english, err := s.translateFields(ctx, translation, "en")
+			if err != nil {
+				return Topic{}, err
+			}
+			translations["en"] = english
 		}
-		translations["en"] = english
 	}
 	value := Topic{
 		ID: uuid.New(), Slug: slug, OriginalLanguage: language, Status: StatusDraft, CreatedBy: authorID,
@@ -179,6 +187,14 @@ func (s *Service) PreviewTranslation(ctx context.Context, id uuid.UUID, language
 	return s.translateFields(ctx, value.Translations[value.OriginalLanguage], language)
 }
 
+func (s *Service) TranslateText(ctx context.Context, title, description, sourceLanguage, targetLanguage string) (Translation, error) {
+	sourceLanguage, targetLanguage = i18n.Normalize(sourceLanguage), i18n.Normalize(targetLanguage)
+	if sourceLanguage == "" || targetLanguage == "" || sourceLanguage == targetLanguage || strings.TrimSpace(title) == "" {
+		return Translation{}, ErrInvalid
+	}
+	return s.translateFields(ctx, Translation{Language: sourceLanguage, Title: title, Description: description}, targetLanguage)
+}
+
 func (s *Service) translateFields(ctx context.Context, source Translation, target string) (Translation, error) {
 	translation := Translation{Language: target, Source: SourceAI, TranslatedAt: s.now().UTC()}
 	for _, field := range []struct {
@@ -201,8 +217,23 @@ func (s *Service) translateFields(ctx context.Context, source Translation, targe
 	return translation, nil
 }
 
+func (s *Service) SubmitForReview(ctx context.Context, id uuid.UUID) (Topic, error) {
+	return s.transition(ctx, id, StatusDraft, StatusReview)
+}
+
 func (s *Service) Publish(ctx context.Context, id uuid.UUID) (Topic, error) {
-	return s.repo.SetStatus(ctx, id, StatusPublished)
+	return s.transition(ctx, id, StatusReview, StatusPublished)
+}
+
+func (s *Service) transition(ctx context.Context, id uuid.UUID, from, to Status) (Topic, error) {
+	value, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return Topic{}, err
+	}
+	if value.Status != from {
+		return Topic{}, ErrInvalid
+	}
+	return s.repo.SetStatus(ctx, id, to)
 }
 
 func (s *Service) Archive(ctx context.Context, id uuid.UUID) (Topic, error) {

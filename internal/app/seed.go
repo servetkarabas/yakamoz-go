@@ -93,7 +93,7 @@ var seedComments = []struct {
 func seed(ctx context.Context, cfg config.Config, logger *slog.Logger, authorRepo author.Repository, topicRepo topic.Repository, commentRepo comment.Repository) {
 	authorService := author.NewService(authorRepo)
 	topicService := topic.NewService(topicRepo, ai.Stub{}, cfg.DefaultLanguage, cfg.AITimeout)
-	commentService := comment.NewService(commentRepo)
+	commentService := comment.NewService(commentRepo).WithTranslator(ai.Stub{}, cfg.AITimeout)
 
 	authorIDs := make([]uuid.UUID, 0, len(seedAuthors))
 	for _, value := range seedAuthors {
@@ -117,6 +117,9 @@ func seed(ctx context.Context, cfg config.Config, logger *slog.Logger, authorRep
 		}
 		topicIDs[i] = created.ID
 		if value.publish {
+			if _, err := topicService.SubmitForReview(ctx, created.ID); err != nil {
+				logger.Warn("seed review failed", "title", value.title, "error", err)
+			}
 			if _, err := topicService.Publish(ctx, created.ID); err != nil {
 				logger.Warn("seed publish failed", "title", value.title, "error", err)
 			}

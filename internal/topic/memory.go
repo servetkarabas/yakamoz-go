@@ -72,6 +72,12 @@ func (r *MemoryRepository) List(_ context.Context, filter ListFilter) ([]Topic, 
 				continue
 			}
 		}
+		if filter.AuthorID != uuid.Nil && value.CreatedBy != filter.AuthorID {
+			continue
+		}
+		if filter.Query != "" && !matchesQuery(value, filter.Query) {
+			continue
+		}
 		values = append(values, clone(value))
 	}
 	sort.Slice(values, func(i, j int) bool { return values[i].CreatedAt.After(values[j].CreatedAt) })
@@ -113,4 +119,14 @@ func (r *MemoryRepository) SetStatus(_ context.Context, id uuid.UUID, status Sta
 	value.Status = status
 	r.byID[id] = clone(value)
 	return clone(value), nil
+}
+
+func matchesQuery(value Topic, query string) bool {
+	query = strings.ToLower(query)
+	for _, translation := range value.Translations {
+		if strings.Contains(strings.ToLower(translation.Title), query) || strings.Contains(strings.ToLower(translation.Description), query) {
+			return true
+		}
+	}
+	return false
 }

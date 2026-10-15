@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/karabas/yakamoz/internal/platform/httpx"
 	"github.com/karabas/yakamoz/internal/platform/i18n"
@@ -46,12 +47,14 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		Description string    `json:"description"`
 		Language    string    `json:"language"`
 		AuthorID    uuid.UUID `json:"author_id"`
+		TitleEN     string    `json:"title_en"`
+		DescEN      string    `json:"description_en"`
 	}
 	if err := httpx.DecodeJSON(r, &request); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_json", "request body is invalid", nil)
 		return
 	}
-	value, err := h.service.Create(r.Context(), request.Title, request.Description, request.Language, request.AuthorID)
+	value, err := h.service.CreateWithEnglish(r.Context(), request.Title, request.Description, request.Language, request.AuthorID, request.TitleEN, request.DescEN)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -63,7 +66,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 	requestedLanguage := i18n.Requested(r, h.defaultLanguage)
-	values, err := h.service.List(r.Context(), ListFilter{Language: requestedLanguage, Status: Status(r.URL.Query().Get("status")), Sort: r.URL.Query().Get("sort"), Limit: limit, Offset: offset})
+	values, err := h.service.List(r.Context(), ListFilter{Language: requestedLanguage, Status: Status(r.URL.Query().Get("status")), Sort: r.URL.Query().Get("sort"), Query: strings.TrimSpace(r.URL.Query().Get("q")), AuthorID: authorFilter(r), Limit: limit, Offset: offset})
 	if err != nil {
 		writeError(w, err)
 		return
@@ -134,6 +137,25 @@ func (h *Handler) PreviewTranslation(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, value)
 }
 
+func (h *Handler) TranslateText(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Title          string `json:"title"`
+		Description    string `json:"description"`
+		SourceLanguage string `json:"source_language"`
+		TargetLanguage string `json:"target_language"`
+	}
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_json", "request body is invalid", nil)
+		return
+	}
+	value, err := h.service.TranslateText(r.Context(), request.Title, request.Description, request.SourceLanguage, request.TargetLanguage)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, value)
+}
+
 func (h *Handler) Translate(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -149,6 +171,20 @@ func (h *Handler) Translate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	value, err := h.service.TranslateWithAI(r.Context(), id, request.TargetLanguages, TranslateOptions{Force: request.Force})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, value)
+}
+
+func (h *Handler) SubmitForReview(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeError(w, ErrInvalid)
+		return
+	}
+	value, err := h.service.SubmitForReview(r.Context(), id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -181,4 +217,12 @@ func writeError(w http.ResponseWriter, err error) {
 	default:
 		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error", nil)
 	}
+}
+
+func authorFilter(r *http.Request) uuid.UUID {
+	id, err := uuid.Parse(r.URL.Query().Get("author_id"))
+	if err != nil {
+		return uuid.Nil
+	}
+	return id
 }

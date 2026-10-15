@@ -20,6 +20,7 @@ type Comment struct {
 	AuthorID  uuid.UUID `json:"author_id"`
 	Language  string    `json:"language"`
 	Body      string    `json:"body"`
+	BodyEN    string    `json:"body_en"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
