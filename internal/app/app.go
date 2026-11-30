@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/karabas/yakamoz/internal/ad"
 	"github.com/karabas/yakamoz/internal/author"
 	"github.com/karabas/yakamoz/internal/comment"
 	"github.com/karabas/yakamoz/internal/config"
@@ -14,14 +15,17 @@ import (
 	"github.com/karabas/yakamoz/internal/topic"
 )
 
-func NewRouter(cfg config.Config, logger *slog.Logger, authorRepo author.Repository, topicRepo topic.Repository, commentRepo comment.Repository, pool *postgres.Pool, reactionRepo reactionStore) http.Handler {
+func NewRouter(cfg config.Config, logger *slog.Logger, authorRepo author.Repository, topicRepo topic.Repository, commentRepo comment.Repository, adRepo ad.Repository, pool *postgres.Pool, reactionRepo reactionStore) http.Handler {
 	authorService := author.NewService(authorRepo)
-	topicService := topic.NewService(topicRepo, ai.Stub{}, cfg.DefaultLanguage, cfg.AITimeout)
-	commentService := comment.NewService(commentRepo).WithTranslator(ai.Stub{}, cfg.AITimeout)
+	translator := ai.NewTranslator(cfg.GoogleAPIKey)
+	topicService := topic.NewService(topicRepo, translator, cfg.DefaultLanguage, cfg.AITimeout)
+	commentService := comment.NewService(commentRepo).WithTranslator(translator, cfg.AITimeout)
 	authors := author.NewHandler(authorService)
 	topics := topic.NewHandler(topicService, cfg.DefaultLanguage)
 	comments := comment.NewHandler(commentService)
+	ads := ad.NewHandler(ad.NewService(adRepo))
 	reactions := reactionHandler{store: reactionRepo}
+	performance := performanceHandler{authors: authorRepo, topics: topicRepo, comments: commentRepo, reactions: reactionRepo}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -61,6 +65,15 @@ func NewRouter(cfg config.Config, logger *slog.Logger, authorRepo author.Reposit
 	mux.HandleFunc("GET /api/v1/comments/{id}", comments.GetByID)
 	mux.HandleFunc("DELETE /api/v1/comments/{id}", comments.Delete)
 
+	mux.HandleFunc("POST /api/v1/ads/requests", ads.Submit)
+	mux.HandleFunc("GET /api/v1/ads/requests", ads.List)
+	mux.HandleFunc("GET /api/v1/ads/requests/{id}/logo", ads.Logo)
+	mux.HandleFunc("POST /api/v1/ads/requests/{id}/approve", ads.Approve)
+	mux.HandleFunc("POST /api/v1/ads/requests/{id}/reject", ads.Reject)
+	mux.HandleFunc("GET /api/v1/ads/active", ads.Active)
+	mux.HandleFunc("GET /api/v1/admin/performance", performance.Get)
+	mux.HandleFunc("GET /api/v1/admin/performance/topics", performance.GetAuthorTopics)
+
 	return httpx.Middleware(logger, mux)
 }
 
@@ -69,9 +82,9 @@ func NewMemory(cfg config.Config, logger *slog.Logger) http.Handler {
 	topicRepo := topic.NewMemoryRepository()
 	commentRepo := comment.NewMemoryRepository()
 	seed(context.Background(), cfg, logger, authorRepo, topicRepo, commentRepo)
-	return NewRouter(cfg, logger, authorRepo, topicRepo, commentRepo, nil, newMemoryReactionStore())
+	return NewRouter(cfg, logger, authorRepo, topicRepo, commentRepo, ad.NewMemoryRepository(), nil, newMemoryReactionStore())
 }
 
 func NewPostgres(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *postgres.Pool) http.Handler {
-	return NewRouter(cfg, logger, author.NewPostgresRepository(pool), topic.NewPostgresRepository(pool), comment.NewPostgresRepository(pool), pool, newPostgresReactionStore(pool))
+	return NewRouter(cfg, logger, author.NewPostgresRepository(pool), topic.NewPostgresRepository(pool), comment.NewPostgresRepository(pool), ad.NewPostgresRepository(pool), pool, newPostgresReactionStore(pool))
 }

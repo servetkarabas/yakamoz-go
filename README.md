@@ -13,7 +13,9 @@ STORE=memory go run ./cmd/api
 ```
 
 The API listens on `:8080`. Health checks are `/healthz` and `/readyz`.
-`POST /api/v1/topics/{id}/translate` uses a deterministic stub translator by default.
+Translation (`POST /api/v1/topics/{id}/translate`, the translate previews and English comment translation) uses a
+deterministic stub translator by default. Set `GOOGLE_TRANSLATE_API_KEY` to a Google Cloud Translation API key
+(Cloud Translation - Basic, v2) to translate with Google instead. The seed data always uses the stub.
 
 ## Run with Postgres
 

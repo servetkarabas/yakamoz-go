@@ -25,6 +25,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if cfg.GoogleAPIKey != "" {
+		logger.Info("translation provider", "provider", "google")
+	} else {
+		logger.Warn("GOOGLE_TRANSLATE_API_KEY is not set; using the stub translator")
+	}
+
 	var handler http.Handler
 	if cfg.Store == "postgres" {
 		pool, err := postgres.Open(ctx, cfg.DatabaseURL)

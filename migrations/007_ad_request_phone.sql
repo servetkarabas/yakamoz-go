@@ -1,0 +1,1 @@
+ALTER TABLE ad_requests ADD COLUMN IF NOT EXISTS contact_phone TEXT NOT NULL DEFAULT '';

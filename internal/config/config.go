@@ -13,6 +13,7 @@ type Config struct {
 	DatabaseURL     string
 	DefaultLanguage string
 	AITimeout       time.Duration
+	GoogleAPIKey    string
 }
 
 func Load() (Config, error) {
@@ -22,6 +23,7 @@ func Load() (Config, error) {
 		DatabaseURL:     os.Getenv("DATABASE_URL"),
 		DefaultLanguage: getenv("DEFAULT_LANGUAGE", "tr"),
 		AITimeout:       10 * time.Second,
+		GoogleAPIKey:    os.Getenv("GOOGLE_TRANSLATE_API_KEY"),
 	}
 	if value := os.Getenv("AI_TIMEOUT"); value != "" {
 		seconds, err := strconv.Atoi(value)

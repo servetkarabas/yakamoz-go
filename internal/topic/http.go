@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"context"
+	"github.com/karabas/yakamoz/internal/platform/ai"
 	"github.com/karabas/yakamoz/internal/platform/httpx"
 	"github.com/karabas/yakamoz/internal/platform/i18n"
 	"github.com/karabas/yakamoz/internal/uuid"
@@ -214,6 +216,8 @@ func writeError(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, http.StatusNotFound, "not_found", "topic not found", nil)
 	case errors.Is(err, ErrConflict):
 		httpx.WriteError(w, http.StatusConflict, "conflict", "topic already exists", nil)
+	case errors.Is(err, ai.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
+		httpx.WriteError(w, http.StatusBadGateway, "translation_unavailable", err.Error(), nil)
 	default:
 		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error", nil)
 	}

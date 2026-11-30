@@ -45,10 +45,9 @@ func (s *Service) Create(ctx context.Context, topicID, authorID uuid.UUID, langu
 			Text: value.Body, SourceLanguage: value.Language, TargetLanguage: "en",
 		})
 		cancel()
-		if err != nil {
-			return Comment{}, err
+		if err == nil {
+			value.BodyEN = result.Text
 		}
-		value.BodyEN = result.Text
 	}
 	if err := s.repo.Create(ctx, value); err != nil {
 		return Comment{}, err
